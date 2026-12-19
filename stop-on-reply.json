@@ -5,7 +5,7 @@
       "parameters": {
         "content": "**Stop on Reply:** when a lead replies, mark them Replied (or Unsubscribed if they say STOP) so follow-ups stop, and alert the team.",
         "height": 140,
-        "width": 520
+        "width": 760
       },
       "id": "06367e1b-9ebd-4162-8ba1-533785b5632c",
       "name": "Sticky Note",
@@ -292,7 +292,7 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        368,
+        592,
         128
       ]
     },
@@ -311,10 +311,52 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        592,
+        816,
         128
       ],
       "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bae805c3-0b8a-48b4-852e-5d6e5b13c59f",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "Closed",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "beed7001-0ebd-4fae-8c5a-68cdc319bfa7",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "Unsubscribed",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "854587f6-7fa0-4225-8792-3bbffc8c2d6c",
+      "name": "Still active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        368,
+        128
+      ]
     }
   ],
   "connections": {
@@ -344,7 +386,7 @@
       "main": [
         [
           {
-            "node": "Stop sequence",
+            "node": "Still active?",
             "type": "main",
             "index": 0
           }
@@ -360,6 +402,18 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Still active?": {
+      "main": [
+        [
+          {
+            "node": "Stop sequence",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

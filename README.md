@@ -13,6 +13,7 @@ A lead that enquires and then hears nothing usually goes cold. Following up by h
 - Hot and Warm leads who have not replied get up to 3 follow-up emails: 1, 3 and 7 days after they came in.
 - When a lead replies, the sequence stops for that lead and the team gets an alert email.
 - If a lead replies "STOP", they are marked Unsubscribed and never emailed again.
+- Closed or unsubscribed leads are ignored, so old leads never trigger alerts.
 - Cold leads are never followed up.
 
 ## How it works
