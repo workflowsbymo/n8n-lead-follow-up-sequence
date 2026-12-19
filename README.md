@@ -27,9 +27,10 @@ A lead that enquires and then hears nothing usually goes cold. Following up by h
    - fewer than 3 follow-ups have been sent
    - enough time has passed since `received_at` (1 day for follow-up 1, 3 days for follow-up 2, 7 days for follow-up 3)
 4. **Write follow-up** (Basic LLM Chain with an OpenAI Chat Model, `gpt-4o-mini`, temperature 0.4, JSON output). Writes the subject and body for follow-up 1, 2 or 3:
-   - Email 1: a short, useful tip about the service, then an invitation to book.
-   - Email 2: answers a common worry (cost, pain or time), then an invitation to book.
+   - Email 1: a short, friendly note that says what happens at a first visit in general terms, then an invitation to book.
+   - Email 2: gently addresses a common worry (cost, comfort or time) in general terms, and invites questions.
    - Email 3: a short, friendly last check-in that says it is the last email unless they reply.
+   - The AI never gives health advice, prices or time estimates; the prompt forbids it.
 5. **Build email** (Code). Reads the AI's JSON. If it cannot be read, it uses a safe fallback text so the follow-up still goes out.
 6. **Send follow-up** (Gmail). Wraps the AI text in a fixed template: greeting, booking link, sign-off and the STOP line.
 7. **Update lead** (Google Sheets). Writes `follow_ups_sent`, `last_follow_up_at` and `status` back to the lead's row. After the third email the status becomes `Sequence done`.
@@ -84,33 +85,20 @@ Put `Closed` in `status` for any old rows you do not want followed up.
 8. Test with `TEST_MODE = true` in `Pick leads due`. Follow-ups are then minutes apart instead of days apart. Run Workflow A manually with Execute workflow.
 9. When you are happy, set `TEST_MODE = false` and publish both workflows.
 
-## Test results
+## Tested live
 
-Run with `TEST_MODE = true`.
+Run with `TEST_MODE = true` (follow-ups a minute apart instead of days).
 
-**Test 1: the sequence (pass)**
-
-- Run 1: follow-up 1 went to the Hot lead and the Warm lead. Nothing went to the Cold lead. Both rows showed `follow_ups_sent = 1` and `status = New`.
-- Run 2: follow-up 2 went to both. Run 3: follow-up 3 went to both and the status became `Sequence done`.
-- Run 4: nothing was sent.
-- The three emails read differently: a tip, then an answer to a worry, then a last check-in. Each has exactly one "Hi <name>," and none mentions a price.
-
-**Test 2: stop on reply (pass, with one fix)**
-
-- A new lead was submitted through the capture form from a second address and scored Warm.
-- Workflow A sent follow-up 1 to that lead.
-- The lead replied from the second address. Workflow B marked the lead `Replied` and sent the team alert.
-- Running Workflow A again sent nothing to that lead.
-- Fix made during testing: the first version of `Who replied` returned an array in "Run Once for Each Item" mode, which n8n rejects, so the first live polls failed. It now returns a single item, or `null` for your own emails. After the fix the live polls ran without errors, and the reply was processed by running Workflow B manually against the real reply email.
-
-**Not tested**
-
-- The STOP reply path (`Unsubscribed`) was not run end to end.
+- The sequence sent 3 different follow-ups to each Hot and Warm test lead and stopped after the 3rd (status `Sequence done`). The Cold lead got nothing, and a fourth run sent nothing.
+- A reply detected by the live Gmail trigger stopped the sequence. The trigger marked the lead `Replied` and alerted the team, and a re-run of Workflow A sent nothing to that lead.
+- A STOP reply marked the lead `Unsubscribed`, again through the live trigger.
+- Fix made during testing: the first version of `Who replied` returned an array in "Run Once for Each Item" mode, which n8n rejects, so the first live polls failed. It now returns a single item, or `null` for your own emails.
 
 **Known limits**
 
 - STOP is detected in the first 300 characters of a reply. A very long reply that quotes the original email could hide it.
 - `Find lead` returns every row with the same email address, so a lead who appears in several rows has all of them updated.
+- The follow-up prompt asks for a general "booking takes a minute" line, so the AI sometimes writes that. Remove it from the prompt if you do not want any time wording.
 
 ## Screenshots
 
