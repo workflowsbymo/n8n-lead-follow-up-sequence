@@ -1,0 +1,430 @@
+{
+  "name": "Follow-up Sequence",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "**Follow-up Sequence:** every morning, picks Hot/Warm leads that haven't replied → AI writes follow-up 1, 2 or 3 (day 1, 3, 7) → sends it → updates the sheet. The timing rules live in code; the AI only writes the email.",
+        "width": 520
+      },
+      "id": "5b0c4150-9a28-4d9d-a948-d7f7296386a9",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "ddb28269-bcdd-49a6-bb63-acf442c2abf2",
+      "name": "Every day 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -592,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_YOUR_SHEET_URL",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "PASTE_YOUR_SHEET_URL"
+        },
+        "options": {}
+      },
+      "id": "18e09dc6-28bd-439e-ad2b-f8dfcda36713",
+      "name": "Get leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -368,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide which leads are due a follow-up. The rules live here, not in the AI.\nconst TEST_MODE = false; // true = follow-ups are minutes apart (for testing); false = days apart\nconst STEPS = [1, 3, 7]; // follow-up 1, 2, 3 go out this many days (or minutes) after the lead came in\nconst UNIT_MS = TEST_MODE ? 60 * 1000 : 24 * 60 * 60 * 1000;\nconst now = Date.now();\nconst due = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  const status = String(r.status || 'New').trim();\n  const sent = Number(r.follow_ups_sent || 0);\n  const received = Date.parse(r.received_at);\n  if (!['Hot', 'Warm'].includes(r.score)) continue;\n  if (status !== 'New') continue;\n  if (sent >= STEPS.length) continue;\n  if (Number.isNaN(received)) continue;\n  if (now < received + STEPS[sent] * UNIT_MS) continue;\n  due.push({ json: { ...r, touch: sent + 1 } });\n}\nreturn due;"
+      },
+      "id": "1f4154f8-0dd0-457d-aceb-d6fbd70c944d",
+      "name": "Pick leads due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You write follow-up email {{ $json.touch }} of 3 for Bright Smile Dental, a private dental clinic in Lekki, Lagos. The lead enquired but hasn't booked yet.\n\nLead: {{ $json.first_name }}, service: {{ $json.service }}, location: {{ $json.location }}, their message: {{ $json.message }}\n\nGoal for each email:\n- Email 1: short and helpful. One useful tip about their service, then invite them to book.\n- Email 2: answer a common worry about their service (cost, pain or time), then invite them to book.\n- Email 3: a short, friendly last check-in. Say this is the last email unless they reply.\n\nRules: under 90 words, plain text, warm and human, no prices, no medical advice or diagnosis, no promises, no emojis. No greeting, sign-off or link, because the template adds them.\nReturn only JSON: {\"subject\": \"under 8 words\", \"body\": \"the email body\"}"
+      },
+      "id": "f3eb322e-f00b-4221-a13d-cff94d4d95a2",
+      "name": "Write follow-up",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        80,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0.4
+        }
+      },
+      "id": "8c6523dd-bfe8-40ec-bd19-57001ee324ab",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Read the AI's email. If it can't be read, use a safe fallback so the follow-up still goes out.\nconst lead = $('Pick leads due').item.json;\nlet ai = {};\ntry {\n  ai = JSON.parse(String($json.text || '').replace(/```json|```/g, '').trim());\n} catch (e) {\n  ai = {};\n}\nconst service = String(lead.service || 'your enquiry').toLowerCase();\nconst fallback = [\n  `Just checking in about your ${service} enquiry. We'd be glad to help whenever you're ready.`,\n  `Many patients have questions before booking ${service}. Reply to this email with yours and we'll answer it.`,\n  `This is our last check-in about your ${service} enquiry. If you'd still like to come in, just reply.`,\n];\nreturn {\n  json: {\n    ...lead,\n    subject: ai.subject || `Following up, ${lead.first_name}`,\n    body: ai.body || fallback[lead.touch - 1],\n  },\n};"
+      },
+      "id": "229b850c-6c7b-4a58-912e-40aa354088d6",
+      "name": "Build email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.first_name }},\n\n{{ $json.body }}\n\nBook a visit: YOUR_BOOKING_LINK\n\nBright Smile Dental\n\nNot interested? Reply STOP and we won't email you again.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c3f65693-681f-4461-ad97-87de0ce712cf",
+      "name": "Send follow-up",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        656,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_YOUR_SHEET_URL",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "PASTE_YOUR_SHEET_URL"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Build email').item.json.row_number }}",
+            "follow_ups_sent": "={{ $('Build email').item.json.touch }}",
+            "last_follow_up_at": "={{ $now.toISO() }}",
+            "status": "={{ $('Build email').item.json.touch === 3 ? 'Sequence done' : 'New' }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "budget",
+              "displayName": "budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "reply_opening",
+              "displayName": "reply_opening",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_ups_sent",
+              "displayName": "follow_ups_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_follow_up_at",
+              "displayName": "last_follow_up_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "472fc4c0-3fd0-4b06-8872-eefbcc036f4e",
+      "name": "Update lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        32
+      ]
+    }
+  ],
+  "connections": {
+    "Every day 9am": {
+      "main": [
+        [
+          {
+            "node": "Get leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get leads": {
+      "main": [
+        [
+          {
+            "node": "Pick leads due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick leads due": {
+      "main": [
+        [
+          {
+            "node": "Write follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write follow-up",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write follow-up": {
+      "main": [
+        [
+          {
+            "node": "Build email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build email": {
+      "main": [
+        [
+          {
+            "node": "Send follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send follow-up": {
+      "main": [
+        [
+          {
+            "node": "Update lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Lagos"
+  },
+  "tags": []
+}
