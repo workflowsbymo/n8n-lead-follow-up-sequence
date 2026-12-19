@@ -70,6 +70,7 @@ Workflow A and B expect a sheet with a tab named `Leads` and these headers in ro
 | `status` | these workflows (`New` or empty, `Replied`, `Unsubscribed`, `Sequence done`) |
 | `follow_ups_sent` | Workflow A |
 | `last_follow_up_at` | Workflow A |
+| `replied_at` | Workflow B (when the lead replied or asked to STOP) |
 
 Put `Closed` in `status` for any old rows you do not want followed up.
 

@@ -104,7 +104,8 @@
           "mappingMode": "defineBelow",
           "value": {
             "row_number": "={{ $json.row_number }}",
-            "status": "={{ $('Who replied').item.json.unsubscribe ? 'Unsubscribed' : 'Replied' }}"
+            "status": "={{ $('Who replied').item.json.unsubscribe ? 'Unsubscribed' : 'Replied' }}",
+            "replied_at": "={{ $now.toISO() }}"
           },
           "matchingColumns": [
             "row_number"
@@ -269,6 +270,16 @@
               "type": "string",
               "canBeUsedToMatch": true,
               "removed": true
+            },
+            {
+              "id": "replied_at",
+              "displayName": "replied_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
             }
           ],
           "attemptToConvertTypes": false,
